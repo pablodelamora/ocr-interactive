@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>True Word-Level OCR</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+}
+
+.container {
+  position: relative;
+  display: inline-block;
+}
+
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.word {
+  position: absolute;
+  pointer-events: auto;
+  user-select: text;
+  white-space: nowrap;
+
+  background: rgba(255, 0, 0, 0.25);
+  color: red;
+
+  overflow: hidden;
+}
+</style>
+</head>
+<body>
+
+<h2>True Word-Level OCR</h2>
+
+<input type="file" id="fileInput" />
+<br><br>
+
+<div id="viewer"></div>
+
+<script>
+const input = document.getElementById("fileInput");
+const viewer = document.getElementById("viewer");
+
+input.addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch("http://127.0.0.1:8000/ocr", {
+    method: "POST",
+    body: formData
+  });
+
+  const data = await res.json();
+
+  // 🔥 Orden visual correcto
+  data.words.sort((a, b) => {
+    if (Math.abs(a.top - b.top) > 5) {
+      return a.top - b.top;
+    }
+    return a.left - b.left;
+  });
+
+  const imgURL = URL.createObjectURL(file);
+
+  viewer.innerHTML = `
+    <div class="container" style="width:${data.width}px;height:${data.height}px;">
+      <img src="${imgURL}" width="${data.width}" height="${data.height}" />
+      <div class="overlay" style="width:${data.width}px;height:${data.height}px;">
+        ${data.words.map((word, i) => `
+          <span
+            id="word-${i}"
+            class="word"
+            style="
+              left:${word.left}px;
+              top:${word.top}px;
+              width:${word.width}px;
+              height:${word.height}px;
+            "
+          >
+            ${word.text}
+          </span>
+        `).join("")}
+      </div>
+    </div>
+  `;
+
+  // 🔥 Ajuste dinámico horizontal para que coincida mejor
+  data.words.forEach((word, i) => {
+    const el = document.getElementById(`word-${i}`);
+
+    const baseSize = word.height;
+    el.style.fontSize = baseSize + "px";
+    el.style.lineHeight = word.height + "px";
+
+    const realWidth = el.scrollWidth;
+
+    if (realWidth > 0) {
+      const scale = word.width / realWidth;
+      el.style.transformOrigin = "left top";
+      el.style.transform = `scaleX(${scale})`;
+    }
+  });
+});
+</script>
+
+</body>
+</html>
